@@ -502,6 +502,7 @@ pub enum IndexType {
     /// For example, `Custom("Sketch".into()).to_string()` returns `"Sketch"`.
     Custom(String),
     /// Catch-all for index types not recognized by this version of LanceDB.
+    #[serde(other)]
     Unknown,
 }
 
@@ -704,6 +705,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn index_type_deserializes_unknown_names_without_losing_existing_forms() {
+        for (wire, expected) in [
+            (serde_json::json!("MinHashLsh"), IndexType::Unknown),
+            (serde_json::json!("UNKNOWN"), IndexType::Unknown),
+            (serde_json::json!("IvfPq"), IndexType::IvfPq),
+            (serde_json::json!("IVF_PQ"), IndexType::IvfPq),
+            (
+                serde_json::json!({"Custom": "MinHashLsh"}),
+                IndexType::Custom("MinHashLsh".into()),
+            ),
+        ] {
+            assert_eq!(serde_json::from_value::<IndexType>(wire).unwrap(), expected);
+        }
+        assert!(serde_json::from_value::<IndexType>(serde_json::json!({"Custom": 42})).is_err());
     }
 
     #[test]

@@ -12845,6 +12845,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_list_indices_keeps_unknown_index_types() {
+        let schema = Schema::new(vec![Field::new("text", DataType::Utf8, false)]);
+        let table = Table::new_with_handler("my_table", move |request| {
+            let body = match request.url().path() {
+                "/v1/table/my_table/describe/" => describe_response(&schema),
+                "/v1/table/my_table/index/list/" => serde_json::json!({
+                    "indexes": [
+                        {
+                            "index_name": "text_minhash",
+                            "columns": ["text"],
+                            "index_type": "MinHashLsh",
+                            "index_uuid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                        },
+                        {
+                            "index_name": "text_btree",
+                            "columns": ["text"],
+                            "index_type": "BTREE",
+                        },
+                    ]
+                })
+                .to_string(),
+                path => panic!("Unexpected path: {}", path),
+            };
+            http::Response::builder().status(200).body(body).unwrap()
+        });
+
+        let indices = table.list_indices().await.unwrap();
+        assert_eq!(indices.len(), 2);
+        assert_eq!(indices[0].name, "text_minhash");
+        assert_eq!(indices[0].columns, ["text"]);
+        assert_eq!(
+            indices[0].index_uuid.as_deref(),
+            Some("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        );
+        assert_eq!(indices[0].index_type, IndexType::Unknown);
+        assert_eq!(indices[1].name, "text_btree");
+        assert_eq!(indices[1].index_type, IndexType::BTree);
+    }
+
+    #[tokio::test]
     async fn test_tokenize_uses_remote_index_details() {
         let schema = Schema::new(vec![Field::new("text", DataType::Utf8, false)]);
         let index_details = serde_json::json!({
